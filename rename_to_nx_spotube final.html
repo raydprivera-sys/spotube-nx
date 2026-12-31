@@ -1,0 +1,2303 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NX Spotube — Free Music for Everyone</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            nxRed: '#FF0000',
+            nxGreen: '#1DB954',
+            nxGreenLight: '#1ed760',
+            nxBlack: '#050505',
+            nxDark: '#0f0f0f',
+            nxCard: '#181818',
+            nxHover: '#282828',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #030303;
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Custom Spotify-style scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.4);
+    }
+
+    /* Custom range sliders for progress & volume */
+    input[type="range"].nx-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 9999px;
+      background: #4d4d4d;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].nx-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].nx-slider:hover::-webkit-slider-thumb {
+      transform: scale(1.2);
+      background: #1ed760;
+    }
+
+    .track-row:hover .track-num {
+      display: none;
+    }
+    .track-row:hover .track-play-icon {
+      display: flex;
+    }
+    .track-play-icon {
+      display: none;
+    }
+
+    .eq-bar {
+      width: 3px;
+      background: linear-gradient(180deg, #1ed760 0%, #FF0000 100%);
+      border-radius: 2px;
+      animation: eqBounce 0.9s ease-in-out infinite alternate;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.2s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes eqBounce {
+      0% { height: 4px; }
+      100% { height: 14px; }
+    }
+
+    /* Infinite Realism Unlock Warp Overlay */
+    #nx-warp-overlay {
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes warpPulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.04); opacity: 1; }
+    }
+    .warp-core-ring {
+      animation: warpPulse 1.6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col bg-black text-white select-none overflow-hidden">
+
+  <!-- Nexus Hub Key Gate Overlay (Connected to key-generator.html) -->
+  <div id="nx-key-gate" class="fixed inset-0 z-[100] flex items-center justify-center bg-[#03050a]/95 backdrop-blur-2xl p-4" role="dialog" aria-modal="true" aria-labelledby="nx-gate-title">
+    <div class="w-full max-w-md rounded-3xl bg-[#0d1626]/95 border border-[#1ed760]/30 shadow-2xl p-7 sm:p-8 space-y-5">
+      <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-[#1ed760]">
+        <span class="flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#1ed760] animate-pulse"></span>
+          Nexus Hub Auth
+        </span>
+        <span id="nx-gate-badge" class="px-2 py-0.5 rounded bg-[#1ed760]/10 border border-[#1ed760]/30">LOCKED</span>
+      </div>
+
+      <div class="text-center space-y-1.5">
+        <div class="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-[#FF0000] to-[#1DB954] flex items-center justify-center shadow-lg mb-3">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h2 id="nx-gate-title" class="text-2xl font-extrabold text-white tracking-tight">NX Spotube</h2>
+        <p class="text-xs text-[#b3b3b3]">Enter a key from <span class="text-sky-300 font-mono">key-generator.html</span> (1-hour validity) or the master key.</p>
+      </div>
+
+      <form id="nx-key-form" class="space-y-3" autocomplete="off">
+        <div class="relative">
+          <input
+            id="nx-key-input"
+            type="password"
+            placeholder="NX-XXXX-XXXX-XXXX-CC"
+            class="w-full px-4 py-3 pr-16 rounded-xl bg-[#04070d] border border-white/15 focus:border-[#1ed760] text-sm font-mono text-white placeholder-[#666] outline-none"
+            required
+          />
+          <button id="nx-toggle-key" type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-mono text-white cursor-pointer">
+            Show
+          </button>
+        </div>
+        <p id="nx-key-error" class="text-xs font-mono text-rose-400 hidden" role="alert"></p>
+        <button type="submit" id="nx-unlock-btn" class="w-full py-3 rounded-xl bg-gradient-to-r from-[#FF0000] to-[#1DB954] hover:brightness-110 active:scale-[0.98] text-white text-sm font-bold cursor-pointer transition-all">
+          Unlock Player
+        </button>
+        <a
+          id="nx-open-keygen-btn"
+          href="https://nexus-hubkeygenerator.vercel.app/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="block w-full text-center py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-sky-300 transition-colors cursor-pointer"
+        >
+          Open Nexus Hub Key Generator →
+        </a>
+      </form>
+    </div>
+  </div>
+
+  <!-- Infinite Realism Key-Unlock Loading Animation Overlay -->
+  <div id="nx-warp-overlay" class="fixed inset-0 z-[150] hidden items-center justify-center bg-black overflow-hidden opacity-0" aria-hidden="true">
+    <canvas id="nx-warp-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+    <div class="relative z-10 flex flex-col items-center text-center px-6 space-y-5">
+      <div class="warp-core-ring w-20 h-20 rounded-full p-[2px] bg-gradient-to-tr from-[#FF0000] via-white to-[#1DB954] shadow-[0_0_50px_rgba(29,185,84,0.55)]">
+        <div class="w-full h-full rounded-full bg-black/90 flex items-center justify-center">
+          <svg class="w-9 h-9 text-[#1ed760]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6L9 17l-5-5" />
+          </svg>
+        </div>
+      </div>
+      <div class="space-y-1.5">
+        <p class="text-[11px] font-mono uppercase tracking-[0.35em] text-[#1ed760]">Identity Verified</p>
+        <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-[#FF4E4E] via-white to-[#1ed760] bg-clip-text text-transparent">
+          ACCESS GRANTED
+        </h2>
+        <p id="nx-warp-status" class="text-xs font-mono text-slate-300/90 tracking-wider">Initializing infinite audio stream...</p>
+      </div>
+      <div class="w-64 sm:w-72 h-1.5 rounded-full bg-white/10 overflow-hidden backdrop-blur">
+        <div id="nx-warp-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-[#FF0000] via-[#1ed760] to-[#38bdf8] shadow-[0_0_16px_rgba(30,215,96,0.85)] transition-[width] duration-150"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace Layout -->
+  <div class="flex flex-1 min-h-0 gap-2 p-2 pb-0">
+
+    <!-- Left Sidebar -->
+    <aside class="hidden md:flex flex-col w-64 lg:w-72 gap-2 shrink-0">
+      <!-- Brand & Primary Nav -->
+      <div class="bg-[#0f0f0f] rounded-xl p-4 space-y-4 border border-white/[0.06]">
+        <div class="flex items-center gap-2.5 px-2">
+          <div class="w-9 h-9 rounded-full bg-gradient-to-br from-[#FF0000] to-[#1DB954] flex items-center justify-center shadow-lg shadow-emerald-600/20">
+            <svg class="w-5 h-5 text-white ml-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </div>
+          <div>
+            <span class="font-extrabold tracking-tight text-sm lg:text-base bg-gradient-to-r from-[#FF4E4E] via-white to-[#1ed760] bg-clip-text text-transparent block leading-none">NX Spotube</span>
+            <span class="text-[10px] font-semibold uppercase tracking-widest text-[#b3b3b3]">Hybrid • Free Forever</span>
+          </div>
+        </div>
+
+        <nav class="space-y-1">
+          <button type="button" data-view="home" class="nav-btn w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-white bg-[#282828] transition-colors cursor-pointer">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 3.247a1 1 0 0 0-1 0L4 7.577V20h4.5v-6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v6H20V7.577l-7.5-4.33z"/></svg>
+            Home
+          </button>
+          <button type="button" data-view="search" class="nav-btn w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-[#b3b3b3] hover:text-white hover:bg-[#1f1f1f] transition-colors cursor-pointer">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            Search
+          </button>
+          <button type="button" data-view="liked" class="nav-btn w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-[#b3b3b3] hover:text-white hover:bg-[#1f1f1f] transition-colors cursor-pointer">
+            <svg class="w-5 h-5 text-[#FF0000]" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            Liked Songs
+            <span id="liked-count-badge" class="ml-auto text-xs font-mono text-[#b3b3b3]">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Library & Local Upload -->
+      <div class="bg-[#121212] rounded-xl p-4 flex-1 flex flex-col min-h-0">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="text-sm font-bold text-[#b3b3b3] flex items-center gap-2">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            Your Library
+          </span>
+          <label for="audio-upload" title="Add your own MP3/WAV songs" class="px-2.5 py-1 rounded-full bg-[#282828] hover:bg-[#383838] text-xs font-semibold text-white cursor-pointer transition-colors">
+            + Upload MP3
+          </label>
+          <input id="audio-upload" type="file" accept="audio/*" multiple class="hidden" />
+        </div>
+
+        <div class="bg-[#1f1f1f] rounded-xl p-3.5 mb-3">
+          <p class="text-xs font-bold text-white mb-1">No Ads. No Paywall.</p>
+          <p class="text-[11px] text-[#b3b3b3] leading-relaxed">
+            Stream built-in free synth tracks, search worldwide, or upload your own MP3 files.
+          </p>
+        </div>
+
+        <!-- Custom Playlist Creator (Spotify Spec) -->
+        <div class="flex items-center gap-1.5 mb-3 px-1">
+          <input
+            id="new-playlist-input"
+            type="text"
+            maxlength="24"
+            placeholder="New playlist..."
+            class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#1f1f1f] border border-white/10 text-xs text-white placeholder-[#777] outline-none focus:border-[#1ed760]"
+          />
+          <button
+            id="create-playlist-btn"
+            type="button"
+            class="px-2.5 py-1.5 rounded-lg bg-[#1DB954] hover:bg-[#1ed760] text-black text-xs font-bold cursor-pointer shrink-0 transition-colors"
+            title="Create Playlist"
+          >
+            + Add
+          </button>
+        </div>
+
+        <div id="custom-playlists-list" class="overflow-y-auto flex-1 space-y-1 pr-1"></div>
+      </div>
+    </aside>
+
+    <!-- Main Scrollable View -->
+    <main class="flex-1 bg-gradient-to-b from-[#2b0909] via-[#0a1f12] to-[#050505] rounded-xl overflow-y-auto flex flex-col min-w-0 border border-white/[0.06]">
+      <!-- Owner Broadcast Banner (Visible to all when set by Owner) -->
+      <div id="nx-owner-banner" class="hidden px-4 py-2 bg-gradient-to-r from-amber-500/20 via-yellow-400/15 to-amber-500/20 border-b border-amber-400/35 text-amber-100 text-xs font-medium flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="shrink-0">📢</span>
+          <span id="nx-owner-banner-text" class="truncate"></span>
+        </div>
+        <button id="nx-owner-banner-dismiss" type="button" class="text-[10px] font-mono px-2 py-0.5 rounded bg-black/40 hover:bg-black/60 text-amber-200 cursor-pointer shrink-0">Dismiss</button>
+      </div>
+      <!-- Sticky Top Bar -->
+      <header class="sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-[#050505]/85 backdrop-blur-md">
+        <div class="flex items-center gap-3 flex-1 max-w-md">
+          <div class="md:hidden w-8 h-8 rounded-full bg-gradient-to-br from-[#FF0000] to-[#1DB954] flex items-center justify-center shrink-0">
+            <span class="text-white font-extrabold text-[10px]">NX</span>
+          </div>
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-[#b3b3b3] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="Search NX Spotube..."
+              class="w-full pl-10 pr-20 py-2 rounded-full bg-[#1f1f1f] hover:bg-[#2a2a2a] focus:bg-[#2a2a2a] border border-white/10 focus:border-[#1ed760]/50 text-sm text-white placeholder-[#a7a7a7] outline-none transition-colors"
+            />
+            <button
+              id="global-search-btn"
+              type="button"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1 rounded-full bg-gradient-to-r from-[#FF0000] to-[#1DB954] hover:brightness-110 text-white text-xs font-bold transition-all cursor-pointer"
+            >
+              Search
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <label for="audio-upload" class="md:hidden px-3 py-1.5 rounded-full bg-gradient-to-r from-[#FF0000] to-[#1DB954] text-white text-xs font-bold cursor-pointer">
+            + MP3
+          </label>
+          <!-- Platform Mode Switcher (Spotify vs YT Music) -->
+          <div id="platform-switcher" class="inline-flex items-center p-0.5 rounded-full bg-white/[0.06] border border-white/15" role="group" aria-label="Switch platform mode">
+            <button
+              id="mode-spotify-btn"
+              type="button"
+              data-mode="spotify"
+              class="platform-mode-btn px-3 py-1 rounded-full bg-[#1DB954] text-black text-xs font-bold cursor-pointer transition-all"
+            >
+              Spotify
+            </button>
+            <button
+              id="mode-yt-btn"
+              type="button"
+              data-mode="ytmusic"
+              class="platform-mode-btn px-3 py-1 rounded-full text-[#b3b3b3] hover:text-white text-xs font-bold cursor-pointer transition-all"
+            >
+              YT Music
+            </button>
+          </div>
+          <button
+            id="owner-tools-btn"
+            type="button"
+            class="hidden items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-400/20 to-yellow-300/20 hover:from-amber-400/30 hover:to-yellow-300/30 border border-amber-300/50 text-xs font-bold text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.28)] cursor-pointer transition-all"
+          >
+            <span>👑</span>
+            <span>Owner Tools</span>
+          </button>
+          <span id="platform-mode-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 border border-[#1ed760]/40 text-xs font-semibold text-[#1ed760]">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#1ed760]"></span>
+            Spotify Mode
+          </span>
+          <button
+            id="header-relock-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-semibold text-rose-200 cursor-pointer transition-all"
+            title="Re-Lock Vault"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span class="hidden sm:inline">Lock Vault</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Content Container -->
+      <div class="px-4 sm:px-6 pb-8 pt-2 space-y-8 flex-1">
+        <!-- Mobile Quick Nav -->
+        <div class="flex md:hidden items-center gap-2 overflow-x-auto pb-1">
+          <button type="button" data-view="home" class="nav-btn px-4 py-1.5 rounded-full bg-white text-black text-xs font-bold shrink-0">Home</button>
+          <button type="button" data-view="search" class="nav-btn px-4 py-1.5 rounded-full bg-[#282828] text-white text-xs font-semibold shrink-0">Search</button>
+          <button type="button" data-view="liked" class="nav-btn px-4 py-1.5 rounded-full bg-[#282828] text-white text-xs font-semibold shrink-0">Liked Songs</button>
+        </div>
+
+        <!-- Mood & Genre Filter Chips (YouTube Music Spec) -->
+        <div id="mood-chips" class="flex items-center gap-2 overflow-x-auto pb-1">
+          <button type="button" data-mood="all" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white text-black text-xs font-semibold shrink-0 cursor-pointer transition-colors">All</button>
+          <button type="button" data-mood="Synthwave" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Synthwave</button>
+          <button type="button" data-mood="Lo-Fi Chill" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Lo-Fi Chill</button>
+          <button type="button" data-mood="Electronic" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Electronic</button>
+          <button type="button" data-mood="Ambient" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Ambient</button>
+          <button type="button" data-mood="Future Bass" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Future Bass</button>
+          <button type="button" data-mood="Study Beats" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Study Beats</button>
+          <button type="button" data-mood="Pop" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Pop</button>
+          <button type="button" data-mood="Hip-Hop" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Hip-Hop</button>
+          <button type="button" data-mood="Rock" class="mood-chip px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium shrink-0 cursor-pointer transition-colors">Rock</button>
+          <button type="button" data-mood="Spotify Hits" class="mood-chip px-3.5 py-1.5 rounded-lg bg-[#1DB954]/20 hover:bg-[#1DB954]/30 border border-[#1DB954]/40 text-[#1ed760] text-xs font-semibold shrink-0 cursor-pointer transition-colors">Spotify Hits</button>
+        </div>
+
+        <!-- Hero Greeting -->
+        <section id="hero-section">
+          <h1 id="greeting-text" class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-4">Good morning</h1>
+          <div id="featured-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </section>
+
+        <!-- Track Table -->
+        <section>
+          <div class="flex items-center justify-between mb-3">
+            <h2 id="section-title" class="text-xl font-bold tracking-tight">All Free Tracks</h2>
+            <span id="track-count-label" class="text-xs text-[#b3b3b3]">0 songs</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-white/10 text-[11px] uppercase tracking-wider text-[#b3b3b3]">
+                  <th class="py-2.5 pl-3 pr-2 w-10">#</th>
+                  <th class="py-2.5 px-2">Title</th>
+                  <th class="py-2.5 px-2 hidden sm:table-cell">Genre / Mood</th>
+                  <th class="py-2.5 px-2 w-12 text-center">Like</th>
+                  <th class="py-2.5 pl-2 pr-3 w-16 text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody id="track-list-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Right-Side Panel: Up Next Queue & Lyrics (Spotify + YT Music Spec) -->
+    <aside id="side-panel" class="hidden xl:flex flex-col w-72 lg:w-80 bg-[#0f0f0f] rounded-xl p-4 border border-white/[0.06] shrink-0 min-h-0">
+      <div class="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-white/10">
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-panel-tab="queue" class="panel-tab px-3 py-1 rounded-full bg-white text-black text-xs font-bold cursor-pointer">Up Next</button>
+          <button type="button" data-panel-tab="lyrics" class="panel-tab px-3 py-1 rounded-full bg-white/10 text-[#b3b3b3] hover:text-white text-xs font-semibold cursor-pointer">Lyrics</button>
+        </div>
+        <button id="close-side-panel" type="button" class="text-[#b3b3b3] hover:text-white text-xs px-2 py-1 rounded cursor-pointer" title="Close Panel">✕</button>
+      </div>
+      <div id="panel-queue-view" class="overflow-y-auto flex-1 space-y-1.5 pr-1"></div>
+      <div id="panel-lyrics-view" class="hidden overflow-y-auto flex-1 pr-1 text-sm leading-relaxed text-[#d4d4d4] whitespace-pre-line"></div>
+    </aside>
+  </div>
+
+  <!-- Bottom Sticky Audio Player Bar -->
+  <footer class="h-[88px] sm:h-[90px] bg-black border-t border-white/10 px-3 sm:px-5 flex items-center justify-between gap-3 shrink-0 z-30">
+    <!-- Currently Playing Info -->
+    <div class="flex items-center gap-3 w-1/3 min-w-[140px]">
+      <div id="player-cover" class="w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-gradient-to-br from-[#FF0000] to-[#1DB954] flex items-center justify-center shrink-0 shadow-md">
+        <svg class="w-6 h-6 text-white/90" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+      </div>
+      <div class="min-w-0">
+        <p id="player-title" class="text-sm font-semibold text-white truncate">Select a track</p>
+        <p id="player-artist" class="text-xs text-[#b3b3b3] truncate">NX Spotube</p>
+      </div>
+      <button id="player-like-btn" type="button" class="hidden sm:inline-flex text-[#b3b3b3] hover:text-[#FF0000] transition-colors cursor-pointer ml-1" title="Save to Liked Songs">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      </button>
+    </div>
+
+    <!-- Playback Controls & Progress -->
+    <div class="flex flex-col items-center gap-1.5 flex-1 max-w-lg">
+      <div class="flex items-center gap-4 sm:gap-5">
+        <button id="shuffle-btn" type="button" class="text-[#b3b3b3] hover:text-white transition-colors cursor-pointer hidden sm:inline-flex" title="Shuffle">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+        <button id="prev-btn" type="button" class="text-[#b3b3b3] hover:text-white transition-colors cursor-pointer" title="Previous">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button id="play-pause-btn" type="button" class="w-9 h-9 rounded-full bg-white hover:scale-105 text-black flex items-center justify-center transition-transform cursor-pointer" title="Play / Pause">
+          <svg id="play-icon" class="w-5 h-5 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="pause-icon" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <button id="next-btn" type="button" class="text-[#b3b3b3] hover:text-white transition-colors cursor-pointer" title="Next">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <button id="repeat-btn" type="button" class="text-[#b3b3b3] hover:text-white transition-colors cursor-pointer hidden sm:inline-flex" title="Repeat">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+      </div>
+
+      <div class="w-full flex items-center gap-2">
+        <span id="current-time" class="text-[11px] font-mono text-[#a7a7a7] w-9 text-right">0:00</span>
+        <input id="progress-slider" type="range" min="0" max="100" value="0" class="nx-slider flex-1" aria-label="Track progress" />
+        <span id="total-time" class="text-[11px] font-mono text-[#a7a7a7] w-9">0:00</span>
+      </div>
+    </div>
+
+    <!-- Volume & Extra Controls -->
+    <div class="hidden sm:flex items-center justify-end gap-2 w-1/3">
+      <button id="speed-btn" type="button" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-mono text-white cursor-pointer" title="Playback Speed">1x</button>
+      <button id="sleep-timer-btn" type="button" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-mono text-[#b3b3b3] hover:text-white cursor-pointer" title="Sleep Timer">Sleep</button>
+      <button id="toggle-panel-btn" type="button" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-[#b3b3b3] hover:text-white cursor-pointer" title="Queue & Lyrics">Queue</button>
+      <button id="mute-btn" type="button" class="text-[#b3b3b3] hover:text-white cursor-pointer" title="Mute / Unmute">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
+      <input id="volume-slider" type="range" min="0" max="100" value="75" class="nx-slider w-24" aria-label="Volume" />
+    </div>
+  </footer>
+
+  <!-- Hidden HTML5 Audio element for user-uploaded MP3/WAV files -->
+  <audio id="local-audio" preload="metadata"></audio>
+
+  <!-- Owner Command Panel Modal (Unlocked via Master Key) -->
+  <div id="owner-panel-modal" class="fixed inset-0 z-[120] hidden items-center justify-center bg-black/80 backdrop-blur-xl p-4" role="dialog" aria-modal="true" aria-labelledby="owner-panel-title">
+    <div class="w-full max-w-lg rounded-3xl bg-[#0b0f17] border border-amber-400/40 shadow-[0_0_60px_rgba(251,191,36,0.18)] p-6 sm:p-7 space-y-5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xl">👑</span>
+          <div>
+            <h2 id="owner-panel-title" class="text-lg font-extrabold bg-gradient-to-r from-amber-200 via-yellow-300 to-sky-300 bg-clip-text text-transparent">Owner Command Center</h2>
+            <p class="text-[11px] font-mono text-amber-300/80 uppercase tracking-widest">Master Key Active • nomixry</p>
+          </div>
+        </div>
+        <button id="close-owner-panel" type="button" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer">Close</button>
+      </div>
+
+      <!-- Live Telemetry -->
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3">
+          <p id="owner-stat-tracks" class="text-xl font-extrabold text-white">0</p>
+          <p class="text-[10px] font-mono uppercase tracking-wider text-[#b3b3b3]">Tracks</p>
+        </div>
+        <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3">
+          <p id="owner-stat-liked" class="text-xl font-extrabold text-amber-300">0</p>
+          <p class="text-[10px] font-mono uppercase tracking-wider text-[#b3b3b3]">Liked</p>
+        </div>
+        <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-3">
+          <p id="owner-stat-playlists" class="text-xl font-extrabold text-sky-300">0</p>
+          <p class="text-[10px] font-mono uppercase tracking-wider text-[#b3b3b3]">Playlists</p>
+        </div>
+      </div>
+
+      <!-- Quick Guest Key Mint -->
+      <div class="rounded-2xl bg-black/60 border border-amber-400/25 p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-amber-200">Quick 1-Hour Guest Key</span>
+          <button id="owner-mint-key-btn" type="button" class="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold cursor-pointer">Generate</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <code id="owner-minted-key" class="flex-1 px-3 py-2 rounded-lg bg-white/[0.05] text-xs font-mono text-sky-300 truncate">Click Generate...</code>
+          <button id="owner-copy-key-btn" type="button" class="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer">Copy</button>
+        </div>
+      </div>
+
+      <!-- Active Sessions & Key Revocation Manager -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="rounded-2xl bg-black/60 border border-white/10 p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-emerald-300">Active Sessions</span>
+            <span id="owner-sessions-count" class="text-[10px] font-mono text-[#b3b3b3]">0</span>
+          </div>
+          <ul id="owner-sessions-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs"></ul>
+        </div>
+
+        <div class="rounded-2xl bg-black/60 border border-rose-400/20 p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-rose-300">Keys Manager</span>
+            <span id="owner-keys-count" class="text-[10px] font-mono text-[#b3b3b3]">0</span>
+          </div>
+          <ul id="owner-keys-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs"></ul>
+        </div>
+      </div>
+
+      <!-- Theme Switcher -->
+      <div class="space-y-2">
+        <p class="text-[11px] font-mono uppercase tracking-widest text-[#b3b3b3]">Owner Theme Transformation</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-owner-theme="gold" class="owner-theme-btn px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-xs font-semibold text-amber-200 cursor-pointer">Royal Gold</button>
+          <button type="button" data-owner-theme="cyan" class="owner-theme-btn px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-xs font-semibold text-sky-200 cursor-pointer">Cyber Cyan</button>
+          <button type="button" data-owner-theme="default" class="owner-theme-btn px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white cursor-pointer">Hybrid</button>
+        </div>
+      </div>
+
+      <!-- Owner-Only Broadcast & Security Controls -->
+      <div class="rounded-2xl bg-black/60 border border-amber-400/25 p-4 space-y-3">
+        <p class="text-[11px] font-mono uppercase tracking-widest text-amber-200">Owner-Only Broadcast &amp; Controls</p>
+        <div class="flex items-center gap-2">
+          <input
+            id="owner-broadcast-input"
+            type="text"
+            maxlength="120"
+            placeholder="Send banner message to site..."
+            class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-white/[0.05] border border-white/10 text-xs text-white placeholder-[#777] outline-none focus:border-amber-400/60"
+          />
+          <button id="owner-broadcast-send-btn" type="button" class="px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold cursor-pointer shrink-0">Send</button>
+          <button id="owner-broadcast-clear-btn" type="button" class="px-2.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white cursor-pointer shrink-0">Clear</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button id="owner-lockdown-btn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-[11px] font-semibold text-rose-200 cursor-pointer">Lockdown: OFF</button>
+          <button id="owner-clear-sessions-btn" type="button" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-semibold text-slate-200 cursor-pointer">Clear Sessions</button>
+          <button id="owner-revoke-all-btn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-[11px] font-semibold text-rose-200 cursor-pointer">Revoke All Keys</button>
+          <button id="owner-export-btn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-[11px] font-semibold text-sky-200 cursor-pointer">Export Backup</button>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+        <button id="owner-relock-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-semibold text-rose-300 cursor-pointer">Re-Lock Vault</button>
+        <p id="owner-toast" class="text-[11px] font-mono text-emerald-400"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const BUILTIN_TRACKS = [
+        {
+          id: 'builtin-1',
+          title: 'Neon Horizon',
+          artist: 'NX Synthwave',
+          genre: 'Synthwave',
+          durationSec: 164,
+          bpm: 112,
+          color: 'from-emerald-400 to-cyan-500',
+          notes: ['C4', 'E4', 'G4', 'B4', 'A4', 'G4', 'E4', 'D4'],
+        },
+        {
+          id: 'builtin-2',
+          title: 'Midnight Rain',
+          artist: 'Lo-Fi Collective',
+          genre: 'Lo-Fi Chill',
+          durationSec: 142,
+          bpm: 84,
+          color: 'from-red-500 to-amber-500',
+          notes: ['F3', 'A3', 'C4', 'E4', 'D4', 'C4', 'A3', 'G3'],
+        },
+        {
+          id: 'builtin-3',
+          title: 'Pulse Runner',
+          artist: 'Cyber Club',
+          genre: 'Electronic',
+          durationSec: 198,
+          bpm: 126,
+          color: 'from-green-400 to-emerald-700',
+          notes: ['A3', 'C4', 'E4', 'G4', 'E4', 'C4', 'D4', 'B3'],
+        },
+        {
+          id: 'builtin-4',
+          title: 'Velvet Clouds',
+          artist: 'Ambient Lab',
+          genre: 'Ambient',
+          durationSec: 215,
+          bpm: 76,
+          color: 'from-rose-500 to-purple-700',
+          notes: ['G3', 'B3', 'D4', 'F#4', 'D4', 'B3', 'A3', 'G3'],
+        },
+        {
+          id: 'builtin-5',
+          title: 'Solar Drift',
+          artist: 'Future Bass',
+          genre: 'Future Bass',
+          durationSec: 176,
+          bpm: 120,
+          color: 'from-teal-300 to-blue-600',
+          notes: ['D4', 'F#4', 'A4', 'C#5', 'B4', 'A4', 'F#4', 'E4'],
+        },
+        {
+          id: 'builtin-6',
+          title: 'Late Night Study',
+          artist: 'Chill Beats',
+          genre: 'Study Beats',
+          durationSec: 155,
+          bpm: 80,
+          color: 'from-orange-500 to-red-700',
+          notes: ['E3', 'G3', 'B3', 'D4', 'C4', 'B3', 'G3', 'F#3'],
+        },
+        {
+          id: 'spotify-1',
+          title: 'Blinding Lights',
+          artist: 'The Weeknd',
+          genre: 'Spotify Hits • Synthpop',
+          durationSec: 200,
+          bpm: 171,
+          color: 'from-rose-600 to-orange-500',
+          notes: ['F4', 'G4', 'A#4', 'C5', 'D5', 'C5', 'A#4', 'G4'],
+        },
+        {
+          id: 'spotify-2',
+          title: 'Starboy',
+          artist: 'The Weeknd ft. Daft Punk',
+          genre: 'Spotify Hits • Pop',
+          durationSec: 230,
+          bpm: 186,
+          color: 'from-red-600 to-zinc-900',
+          notes: ['D4', 'F4', 'A4', 'C5', 'A4', 'G4', 'F4', 'E4'],
+        },
+        {
+          id: 'spotify-3',
+          title: 'Levitating',
+          artist: 'Dua Lipa',
+          genre: 'Spotify Hits • Pop',
+          durationSec: 203,
+          bpm: 103,
+          color: 'from-fuchsia-500 to-indigo-600',
+          notes: ['B3', 'D4', 'F#4', 'A4', 'G4', 'F#4', 'E4', 'D4'],
+        },
+        {
+          id: 'spotify-4',
+          title: 'Midnight City',
+          artist: 'M83',
+          genre: 'Spotify Hits • Electronic',
+          durationSec: 243,
+          bpm: 105,
+          color: 'from-cyan-400 to-blue-700',
+          notes: ['C4', 'E4', 'G4', 'C5', 'B4', 'G4', 'E4', 'G4'],
+        },
+        {
+          id: 'spotify-5',
+          title: 'HUMBLE.',
+          artist: 'Kendrick Lamar',
+          genre: 'Spotify Hits • Hip-Hop',
+          durationSec: 177,
+          bpm: 150,
+          color: 'from-emerald-500 to-slate-900',
+          notes: ['G#3', 'B3', 'E4', 'G#4', 'F#4', 'E4', 'D#4', 'B3'],
+        },
+        {
+          id: 'spotify-6',
+          title: 'Do I Wanna Know?',
+          artist: 'Arctic Monkeys',
+          genre: 'Spotify Hits • Rock',
+          durationSec: 272,
+          bpm: 85,
+          color: 'from-amber-500 to-neutral-900',
+          notes: ['G3', 'A#3', 'C4', 'D4', 'D#4', 'D4', 'C4', 'A#3'],
+        },
+      ];
+
+      const STORAGE_KEY = 'nx_spotify_liked_v1';
+      const PLAYLIST_STORAGE_KEY = 'nx_spotify_playlists_v1';
+      const SESSIONS_STORAGE_KEY = 'nexushub_active_sessions_v1';
+      const REVOKED_KEYS_STORAGE = 'nexushub_revoked_keys_v1';
+      const OWNER_BROADCAST_STORAGE = 'nexushub_owner_broadcast_v1';
+      const OWNER_LOCKDOWN_STORAGE = 'nexushub_owner_lockdown_v1';
+      const SESSION_ID_KEY = 'nexushub_client_sid_v1';
+      let tracks = BUILTIN_TRACKS.slice();
+      let remoteTracks = [];
+      let currentIndex = -1;
+      let isOwnerSession = false;
+      let mintedGuestKey = '';
+      let warpRafId = null;
+      let ytDeckRafId = null;
+      let ytDeckExpanded = false;
+      let isPlaying = false;
+      let isShuffle = false;
+      let isRepeat = false;
+      let currentView = 'home';
+      let activeMood = 'all';
+      let platformMode = 'spotify';
+      let customPlaylists = [];
+      let playbackRate = 1;
+      let sleepTimerId = null;
+      let elapsedSec = 0;
+      let progressTimer = null;
+      let searchDebounce = null;
+      let isSearchingGlobal = false;
+      let likedIds = new Set();
+      let synth = null;
+      let sequence = null;
+      let volumeNode = null;
+
+      const localAudio = document.getElementById('local-audio');
+      const audioUpload = document.getElementById('audio-upload');
+      const searchInput = document.getElementById('search-input');
+      const globalSearchBtn = document.getElementById('global-search-btn');
+      const featuredCards = document.getElementById('featured-cards');
+      const playlistSidebarList = document.getElementById('playlist-sidebar-list');
+      const customPlaylistsList = document.getElementById('custom-playlists-list');
+      const newPlaylistInput = document.getElementById('new-playlist-input');
+      const createPlaylistBtn = document.getElementById('create-playlist-btn');
+      const trackListBody = document.getElementById('track-list-body');
+      const trackCountLabel = document.getElementById('track-count-label');
+      const sectionTitle = document.getElementById('section-title');
+      const heroSection = document.getElementById('hero-section');
+      const greetingText = document.getElementById('greeting-text');
+      const likedCountBadge = document.getElementById('liked-count-badge');
+
+      const playerTitle = document.getElementById('player-title');
+      const playerArtist = document.getElementById('player-artist');
+      const playerCover = document.getElementById('player-cover');
+      const playerLikeBtn = document.getElementById('player-like-btn');
+      const playPauseBtn = document.getElementById('play-pause-btn');
+      const playIcon = document.getElementById('play-icon');
+      const pauseIcon = document.getElementById('pause-icon');
+      const prevBtn = document.getElementById('prev-btn');
+      const nextBtn = document.getElementById('next-btn');
+      const shuffleBtn = document.getElementById('shuffle-btn');
+      const repeatBtn = document.getElementById('repeat-btn');
+      const progressSlider = document.getElementById('progress-slider');
+      const currentTimeEl = document.getElementById('current-time');
+      const totalTimeEl = document.getElementById('total-time');
+      const volumeSlider = document.getElementById('volume-slider');
+      const muteBtn = document.getElementById('mute-btn');
+      const speedBtn = document.getElementById('speed-btn');
+      const sleepTimerBtn = document.getElementById('sleep-timer-btn');
+      const togglePanelBtn = document.getElementById('toggle-panel-btn');
+      const closeSidePanel = document.getElementById('close-side-panel');
+      const sidePanel = document.getElementById('side-panel');
+      const panelQueueView = document.getElementById('panel-queue-view');
+      const panelLyricsView = document.getElementById('panel-lyrics-view');
+
+      // Nexus Hub key system & Owner Command Center references
+      const ACCESS_KEY = 'Nexus_Hub_NoMixRy';
+      const KEY_SESSION_FLAG = 'nexushub_key_unlocked_v1';
+      const GENERATED_KEYS_STORAGE = 'nexushub_generated_keys_v1';
+      const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const KEY_SECRET_SALT = 'NEXUS_HUB_ON_TOP_V51';
+      const KEY_TTL_MS = 60 * 60 * 1000;
+      const KEYGEN_URL = 'https://nexus-hubkeygenerator.vercel.app/';
+
+      const nxGate = document.getElementById('nx-key-gate');
+      const nxForm = document.getElementById('nx-key-form');
+      const nxInput = document.getElementById('nx-key-input');
+      const nxError = document.getElementById('nx-key-error');
+      const nxBadge = document.getElementById('nx-gate-badge');
+      const nxUnlockBtn = document.getElementById('nx-unlock-btn');
+      const nxToggleBtn = document.getElementById('nx-toggle-key');
+      const nxOpenKeygenBtn = document.getElementById('nx-open-keygen-btn');
+
+      const ownerToolsBtn = document.getElementById('owner-tools-btn');
+      const ownerPanelModal = document.getElementById('owner-panel-modal');
+      const closeOwnerPanel = document.getElementById('close-owner-panel');
+      const ownerMintKeyBtn = document.getElementById('owner-mint-key-btn');
+      const ownerMintedKey = document.getElementById('owner-minted-key');
+      const ownerCopyKeyBtn = document.getElementById('owner-copy-key-btn');
+      const ownerRelockBtn = document.getElementById('owner-relock-btn');
+      const headerRelockBtn = document.getElementById('header-relock-btn');
+      const ownerToast = document.getElementById('owner-toast');
+
+      const warpOverlay = document.getElementById('nx-warp-overlay');
+      const warpCanvas = document.getElementById('nx-warp-canvas');
+      const warpStatus = document.getElementById('nx-warp-status');
+      const warpBar = document.getElementById('nx-warp-bar');
+      const ownerStatTracks = document.getElementById('owner-stat-tracks');
+      const ownerStatLiked = document.getElementById('owner-stat-liked');
+      const ownerStatPlaylists = document.getElementById('owner-stat-playlists');
+      const ownerSessionsList = document.getElementById('owner-sessions-list');
+      const ownerSessionsCount = document.getElementById('owner-sessions-count');
+      const ownerKeysList = document.getElementById('owner-keys-list');
+      const ownerKeysCount = document.getElementById('owner-keys-count');
+      const closeOwnerPanelBtn = document.getElementById('close-owner-panel');
+      const ownerBanner = document.getElementById('nx-owner-banner');
+      const ownerBannerText = document.getElementById('nx-owner-banner-text');
+      const ownerBannerDismiss = document.getElementById('nx-owner-banner-dismiss');
+      const ownerBroadcastInput = document.getElementById('owner-broadcast-input');
+      const ownerBroadcastSendBtn = document.getElementById('owner-broadcast-send-btn');
+      const ownerBroadcastClearBtn = document.getElementById('owner-broadcast-clear-btn');
+      const ownerLockdownBtn = document.getElementById('owner-lockdown-btn');
+      const ownerClearSessionsBtn = document.getElementById('owner-clear-sessions-btn');
+      const ownerRevokeAllBtn = document.getElementById('owner-revoke-all-btn');
+      const ownerExportBtn = document.getElementById('owner-export-btn');
+
+      function getClientSessionId() {
+        try {
+          let id = sessionStorage.getItem(SESSION_ID_KEY);
+          if (!id) {
+            id = 'sess-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+            sessionStorage.setItem(SESSION_ID_KEY, id);
+          }
+          return id;
+        } catch (err) {
+          return 'sess-local';
+        }
+      }
+
+      function recordActiveSession(role, keyUsed) {
+        try {
+          const raw = localStorage.getItem(SESSIONS_STORAGE_KEY);
+          const list = raw ? JSON.parse(raw) : [];
+          const sessions = Array.isArray(list) ? list : [];
+          const sid = getClientSessionId();
+          const entry = {
+            id: sid,
+            role: role || 'guest',
+            key: keyUsed || 'SESSION',
+            mode: platformMode,
+            lastSeen: Date.now(),
+          };
+          const idx = sessions.findIndex((s) => s && s.id === sid);
+          if (idx >= 0) sessions[idx] = entry;
+          else sessions.unshift(entry);
+          localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(sessions.slice(0, 25)));
+        } catch (err) {}
+      }
+
+      function loadActiveSessions() {
+        try {
+          const raw = localStorage.getItem(SESSIONS_STORAGE_KEY);
+          const list = raw ? JSON.parse(raw) : [];
+          return Array.isArray(list) ? list : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function loadGeneratedKeys() {
+        try {
+          const raw = localStorage.getItem(GENERATED_KEYS_STORAGE);
+          const list = raw ? JSON.parse(raw) : [];
+          return Array.isArray(list) ? list : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function saveGeneratedKeys(list) {
+        try {
+          localStorage.setItem(GENERATED_KEYS_STORAGE, JSON.stringify(list));
+        } catch (err) {}
+      }
+
+      function computeKeyChecksum(payload) {
+        const input = payload + '|' + KEY_SECRET_SALT;
+        let hash = 2166136261;
+        for (let i = 0; i < input.length; i++) {
+          hash ^= input.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+        const unsigned = hash >>> 0;
+        const c1 = KEY_ALPHABET[unsigned % KEY_ALPHABET.length];
+        const c2 = KEY_ALPHABET[Math.floor(unsigned / KEY_ALPHABET.length) % KEY_ALPHABET.length];
+        return c1 + c2;
+      }
+
+      function checkGeneratedKey(candidate) {
+        const upper = candidate.toUpperCase();
+        if (isKeyRevoked(upper)) return 'revoked';
+        try {
+          const raw = localStorage.getItem(GENERATED_KEYS_STORAGE);
+          if (raw) {
+            const saved = JSON.parse(raw);
+            if (Array.isArray(saved)) {
+              const matchItem = saved.find((item) => item && item.key && item.key.toUpperCase() === upper);
+              if (matchItem) {
+                const expiry = matchItem.expiresAt || (matchItem.createdAtMs ? matchItem.createdAtMs + KEY_TTL_MS : 0);
+                if (expiry && Date.now() > expiry) return 'expired';
+                return 'valid';
+              }
+            }
+          }
+        } catch (err) {}
+        const match = /^NX-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-([A-HJ-NP-Z2-9]{2})$/.exec(upper);
+        if (!match) return 'invalid';
+        const payload = upper.slice(0, -3);
+        return computeKeyChecksum(payload) === match[1] ? 'valid' : 'invalid';
+      }
+
+      function loadRevokedKeys() {
+        try {
+          const raw = localStorage.getItem(REVOKED_KEYS_STORAGE);
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr.map((k) => String(k).toUpperCase()) : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function saveRevokedKeys(list) {
+        try {
+          localStorage.setItem(REVOKED_KEYS_STORAGE, JSON.stringify(Array.from(new Set(list))));
+        } catch (err) {}
+      }
+
+      function isKeyRevoked(key) {
+        return loadRevokedKeys().includes(String(key || '').toUpperCase());
+      }
+
+      function formatTime(sec) {
+        const total = Math.max(0, Math.floor(Number(sec) || 0));
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return `${m}:${String(s).padStart(2, '0')}`;
+      }
+
+      function loadLiked() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          likedIds = new Set(Array.isArray(arr) ? arr : []);
+        } catch (err) {
+          likedIds = new Set();
+        }
+      }
+
+      function saveLiked() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(likedIds)));
+        } catch (err) {}
+        if (likedCountBadge) likedCountBadge.textContent = String(likedIds.size);
+      }
+
+      function loadPlaylists() {
+        try {
+          const raw = localStorage.getItem(PLAYLIST_STORAGE_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          customPlaylists = Array.isArray(arr) ? arr : [];
+        } catch (err) {
+          customPlaylists = [];
+        }
+      }
+
+      function savePlaylists() {
+        try {
+          localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(customPlaylists));
+        } catch (err) {}
+      }
+
+      function renderCustomPlaylists() {
+        if (!customPlaylistsList) return;
+        customPlaylistsList.innerHTML = '';
+        customPlaylists.forEach((pl) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-white/[0.06] text-xs text-[#d4d4d4]';
+          row.innerHTML = `<span class="truncate">♪ ${pl.name}</span>`;
+          customPlaylistsList.appendChild(row);
+        });
+      }
+
+      function isLockdownActive() {
+        try {
+          return localStorage.getItem(OWNER_LOCKDOWN_STORAGE) === 'true';
+        } catch (err) {
+          return false;
+        }
+      }
+
+      function applyOwnerBroadcast() {
+        if (!ownerBanner || !ownerBannerText) return;
+        try {
+          const msg = (localStorage.getItem(OWNER_BROADCAST_STORAGE) || '').trim();
+          if (msg) {
+            ownerBannerText.textContent = msg;
+            ownerBanner.classList.remove('hidden');
+          } else {
+            ownerBanner.classList.add('hidden');
+          }
+        } catch (err) {
+          ownerBanner.classList.add('hidden');
+        }
+      }
+
+      function syncLockdownUI() {
+        if (!ownerLockdownBtn) return;
+        const on = isLockdownActive();
+        ownerLockdownBtn.textContent = on ? 'Lockdown: ON' : 'Lockdown: OFF';
+        ownerLockdownBtn.className = on
+          ? 'px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 border border-rose-300 text-[11px] font-bold text-white cursor-pointer'
+          : 'px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-[11px] font-semibold text-rose-200 cursor-pointer';
+      }
+
+      function persistUnlockedSession(isMaster, keyUsed) {
+        try {
+          sessionStorage.setItem(KEY_SESSION_FLAG, 'true');
+          localStorage.setItem(KEY_SESSION_FLAG, 'true');
+          if (isMaster) {
+            sessionStorage.setItem('nexushub_owner_v1', 'true');
+            localStorage.setItem('nexushub_owner_v1', 'true');
+          }
+          window.name = isMaster ? 'NX_UNLOCKED_OWNER' : 'NX_UNLOCKED_GUEST';
+        } catch (err) {}
+        recordActiveSession(isMaster ? 'owner' : 'guest', isMaster ? 'MASTER' : keyUsed);
+      }
+
+      function clearUnlockedSession() {
+        try {
+          sessionStorage.removeItem(KEY_SESSION_FLAG);
+          localStorage.removeItem(KEY_SESSION_FLAG);
+          sessionStorage.removeItem('nexushub_owner_v1');
+          localStorage.removeItem('nexushub_owner_v1');
+          window.name = '';
+        } catch (err) {}
+      }
+
+      function hideKeyGateImmediately() {
+        if (!nxGate) return;
+        nxGate.classList.add('hidden');
+        nxGate.style.display = 'none';
+        if (nxGate.parentNode) {
+          nxGate.parentNode.removeChild(nxGate);
+        }
+      }
+
+      function enableOwnerSessionUI() {
+        isOwnerSession = true;
+        if (ownerToolsBtn) {
+          ownerToolsBtn.classList.remove('hidden');
+          ownerToolsBtn.classList.add('inline-flex');
+        }
+        applyOwnerTheme('gold');
+      }
+
+      function runWarpUnlock(isMaster, keyUsed) {
+        persistUnlockedSession(isMaster, keyUsed);
+        if (isMaster) enableOwnerSessionUI();
+
+        const finishUnlock = () => {
+          if (warpRafId) cancelAnimationFrame(warpRafId);
+          if (warpOverlay) {
+            warpOverlay.style.opacity = '0';
+            setTimeout(() => {
+              warpOverlay.classList.add('hidden');
+              warpOverlay.classList.remove('flex');
+              warpOverlay.setAttribute('aria-hidden', 'true');
+            }, 450);
+          }
+          hideKeyGateImmediately();
+          if (nxUnlockBtn) {
+            nxUnlockBtn.disabled = false;
+            nxUnlockBtn.textContent = 'Unlock Player';
+          }
+        };
+
+        if (!warpOverlay || !warpCanvas) {
+          finishUnlock();
+          return;
+        }
+
+        warpOverlay.classList.remove('hidden');
+        warpOverlay.classList.add('flex');
+        warpOverlay.setAttribute('aria-hidden', 'false');
+        requestAnimationFrame(() => {
+          warpOverlay.style.opacity = '1';
+        });
+
+        const ctx = warpCanvas.getContext('2d');
+        const stars = Array.from({ length: 140 }, () => ({
+          x: (Math.random() - 0.5) * 2,
+          y: (Math.random() - 0.5) * 2,
+          z: Math.random() * 1 + 0.1,
+        }));
+        const duration = isMaster ? 1500 : 1100;
+        const start = performance.now();
+        const safetyTimer = setTimeout(finishUnlock, duration + 1400);
+
+        const renderWarp = (now) => {
+          try {
+            const dpr = window.devicePixelRatio || 1;
+            const w = warpCanvas.clientWidth || window.innerWidth;
+            const h = warpCanvas.clientHeight || window.innerHeight;
+            if (warpCanvas.width !== Math.floor(w * dpr) || warpCanvas.height !== Math.floor(h * dpr)) {
+              warpCanvas.width = Math.floor(w * dpr);
+              warpCanvas.height = Math.floor(h * dpr);
+            }
+
+            const elapsed = Math.max(0, now - start);
+            const t = Math.min(1, elapsed / duration);
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.fillStyle = 'rgba(3, 5, 10, 0.28)';
+            ctx.fillRect(0, 0, w, h);
+
+            const cx = w / 2;
+            const cy = h / 2;
+            const speed = 0.015 + t * 0.08;
+
+            stars.forEach((s) => {
+              s.z -= speed;
+              if (s.z <= 0.04) {
+                s.x = (Math.random() - 0.5) * 2;
+                s.y = (Math.random() - 0.5) * 2;
+                s.z = 1;
+              }
+              const px = cx + (s.x / s.z) * (w * 0.45);
+              const py = cy + (s.y / s.z) * (h * 0.45);
+              const size = Math.max(0.5, (1 - s.z) * 3.5);
+              ctx.fillStyle = isMaster ? 'rgba(253, 224, 71, 0.9)' : 'rgba(56, 189, 248, 0.9)';
+              ctx.beginPath();
+              ctx.arc(px, py, size, 0, Math.PI * 2);
+              ctx.fill();
+            });
+
+            const ringT = Math.max(0, (elapsed % 700) / 700);
+            const radius = Math.max(1, ringT * Math.max(w, h) * 0.55);
+            ctx.strokeStyle = isMaster ? `rgba(251, 191, 36, ${1 - ringT})` : `rgba(30, 215, 96, ${1 - ringT})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            if (warpBar) warpBar.style.width = `${Math.round(t * 100)}%`;
+            if (warpStatus) {
+              if (isMaster) {
+                warpStatus.textContent = t < 0.5 ? 'OWNER RECOGNIZED • WELCOME, NOMIXRY' : 'DEPLOYING ROYAL GOLD COMMAND DECK...';
+              } else {
+                warpStatus.textContent = t < 0.5 ? 'VERIFYING SIGNATURE...' : 'ENTERING NX Spotube...';
+              }
+            }
+
+            if (t < 1) {
+              warpRafId = requestAnimationFrame(renderWarp);
+            } else {
+              clearTimeout(safetyTimer);
+              finishUnlock();
+            }
+          } catch (err) {
+            clearTimeout(safetyTimer);
+            finishUnlock();
+          }
+        };
+
+        warpRafId = requestAnimationFrame(renderWarp);
+      }
+
+      function refreshOwnerStats() {
+        if (ownerStatTracks) ownerStatTracks.textContent = String(tracks.length);
+        if (ownerStatLiked) ownerStatLiked.textContent = String(likedIds.size);
+        if (ownerStatPlaylists) ownerStatPlaylists.textContent = String(customPlaylists.length);
+
+        const sessions = loadActiveSessions();
+        if (ownerSessionsCount) ownerSessionsCount.textContent = String(sessions.length);
+        if (ownerSessionsList) {
+          ownerSessionsList.innerHTML = '';
+          if (sessions.length === 0) {
+            ownerSessionsList.innerHTML = '<li class="text-slate-500 text-[11px]">No recorded sessions.</li>';
+          } else {
+            sessions.forEach((s) => {
+              const li = document.createElement('li');
+              li.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10';
+              const ageSec = Math.max(0, Math.floor((Date.now() - (s.lastSeen || Date.now())) / 1000));
+              li.innerHTML = `
+                <div class="min-w-0">
+                  <p class="font-mono text-[11px] text-white truncate">${s.id} <span class="text-amber-300">[${s.role}]</span></p>
+                  <p class="font-mono text-[10px] text-slate-400 truncate">${s.key} • ${ageSec}s ago</p>
+                </div>
+              `;
+              ownerSessionsList.appendChild(li);
+            });
+          }
+        }
+
+        const keys = loadGeneratedKeys();
+        if (ownerKeysCount) ownerKeysCount.textContent = String(keys.length);
+        if (ownerKeysList) {
+          ownerKeysList.innerHTML = '';
+          if (keys.length === 0) {
+            ownerKeysList.innerHTML = '<li class="text-slate-500 text-[11px]">No generated keys.</li>';
+          } else {
+            keys.forEach((item) => {
+              if (!item || !item.key) return;
+              const li = document.createElement('li');
+              li.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10';
+              const code = document.createElement('span');
+              code.className = 'font-mono text-[11px] text-sky-200 truncate';
+              code.textContent = item.key;
+
+              const delBtn = document.createElement('button');
+              delBtn.type = 'button';
+              delBtn.className = 'px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-[10px] font-mono text-rose-200 cursor-pointer shrink-0';
+              delBtn.textContent = 'Delete';
+              delBtn.addEventListener('click', () => {
+                const upper = item.key.toUpperCase();
+                const nextKeys = loadGeneratedKeys().filter((k) => k && String(k.key).toUpperCase() !== upper);
+                saveGeneratedKeys(nextKeys);
+                const revoked = loadRevokedKeys();
+                revoked.push(upper);
+                saveRevokedKeys(revoked);
+                if (ownerToast) ownerToast.textContent = `Revoked ${upper}`;
+                refreshOwnerStats();
+              });
+
+              li.appendChild(code);
+              li.appendChild(delBtn);
+              ownerKeysList.appendChild(li);
+            });
+          }
+        }
+      }
+
+      function createSignedGuestKey() {
+        const randSeg = (len) => {
+          let out = '';
+          for (let i = 0; i < len; i++) out += KEY_ALPHABET[Math.floor(Math.random() * KEY_ALPHABET.length)];
+          return out;
+        };
+        const payload = 'NX-' + randSeg(4) + '-' + randSeg(4) + '-' + randSeg(4);
+        const key = payload + '-' + computeKeyChecksum(payload);
+        const nowMs = Date.now();
+        const expiresAt = nowMs + KEY_TTL_MS;
+        const list = loadGeneratedKeys();
+        list.unshift({
+          key,
+          label: 'Owner Guest Mint',
+          createdAt: new Date(nowMs).toLocaleString(),
+          createdAtMs: nowMs,
+          expiresAt,
+          expiresLabel: new Date(expiresAt).toLocaleTimeString(),
+        });
+        saveGeneratedKeys(list);
+        return key;
+      }
+
+      // Bind Key Gate Controls
+      if (nxToggleBtn && nxInput) {
+        nxToggleBtn.addEventListener('click', () => {
+          const hidden = nxInput.type === 'password';
+          nxInput.type = hidden ? 'text' : 'password';
+          nxToggleBtn.textContent = hidden ? 'Hide' : 'Show';
+        });
+      }
+
+      if (nxOpenKeygenBtn) {
+        nxOpenKeygenBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          try {
+            window.open(KEYGEN_URL, '_blank', 'noopener,noreferrer');
+          } catch (err) {
+            window.location.href = KEYGEN_URL;
+          }
+        });
+      }
+
+      if (nxForm && nxInput) {
+        nxForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const entered = nxInput.value.trim();
+          const isMaster = entered === ACCESS_KEY;
+          if (!isMaster && isLockdownActive()) {
+            if (nxError) {
+              nxError.textContent = '✖ VAULT LOCKDOWN — Only the Owner master key can enter right now.';
+              nxError.classList.remove('hidden');
+            }
+            return;
+          }
+          const status = isMaster ? 'master' : checkGeneratedKey(entered);
+
+          if (status === 'master' || status === 'valid') {
+            if (nxError) nxError.classList.add('hidden');
+            if (nxBadge) {
+              nxBadge.textContent = isMaster ? 'OWNER' : 'GRANTED';
+              nxBadge.className = 'px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300';
+            }
+            if (nxUnlockBtn) {
+              nxUnlockBtn.disabled = true;
+              nxUnlockBtn.textContent = isMaster ? 'Transforming...' : 'Unlocking...';
+            }
+            runWarpUnlock(isMaster, entered.toUpperCase());
+          } else {
+            if (nxError) {
+              if (status === 'revoked') nxError.textContent = '✖ KEY REVOKED — Deleted by Nexus Hub Owner.';
+              else if (status === 'expired') nxError.textContent = '✖ KEY EXPIRED — Generate a fresh 1-hour key.';
+              else nxError.textContent = '✖ INVALID KEY — Use Nexus_Hub_NoMixRy or a generated key.';
+              nxError.classList.remove('hidden');
+            }
+          }
+        });
+      }
+
+      // Bind Owner Command Center Controls
+      if (ownerToolsBtn && ownerPanelModal) {
+        ownerToolsBtn.addEventListener('click', () => {
+          refreshOwnerStats();
+          ownerPanelModal.classList.remove('hidden');
+          ownerPanelModal.classList.add('flex');
+        });
+      }
+
+      const closeOwner = () => {
+        if (!ownerPanelModal) return;
+        ownerPanelModal.classList.add('hidden');
+        ownerPanelModal.classList.remove('flex');
+      };
+      if (closeOwnerPanel) closeOwnerPanel.addEventListener('click', closeOwner);
+      if (closeOwnerPanelBtn) closeOwnerPanelBtn.addEventListener('click', closeOwner);
+
+      if (ownerMintKeyBtn && ownerMintedKey) {
+        ownerMintKeyBtn.addEventListener('click', () => {
+          mintedGuestKey = createSignedGuestKey();
+          ownerMintedKey.textContent = mintedGuestKey;
+          if (ownerToast) ownerToast.textContent = 'Minted 1-hour guest key.';
+          refreshOwnerStats();
+        });
+      }
+
+      if (ownerCopyKeyBtn) {
+        ownerCopyKeyBtn.addEventListener('click', () => {
+          if (!mintedGuestKey) return;
+          const ta = document.createElement('textarea');
+          ta.value = mintedGuestKey;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            if (ownerToast) ownerToast.textContent = 'Copied guest key.';
+          } catch (err) {}
+          document.body.removeChild(ta);
+        });
+      }
+
+      document.querySelectorAll('.owner-theme-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const theme = btn.getAttribute('data-owner-theme') || 'default';
+          applyOwnerTheme(theme);
+          if (ownerToast) ownerToast.textContent = `Theme: ${theme}`;
+        });
+      });
+
+      if (ownerRelockBtn) {
+        ownerRelockBtn.addEventListener('click', () => {
+          clearUnlockedSession();
+          window.location.reload();
+        });
+      }
+
+      if (ownerBannerDismiss && ownerBanner) {
+        ownerBannerDismiss.addEventListener('click', () => {
+          ownerBanner.classList.add('hidden');
+        });
+      }
+
+      if (ownerBroadcastSendBtn && ownerBroadcastInput) {
+        ownerBroadcastSendBtn.addEventListener('click', () => {
+          const msg = ownerBroadcastInput.value.trim();
+          if (!msg) return;
+          try { localStorage.setItem(OWNER_BROADCAST_STORAGE, msg); } catch (err) {}
+          ownerBroadcastInput.value = '';
+          applyOwnerBroadcast();
+          if (ownerToast) ownerToast.textContent = 'Broadcast sent.';
+        });
+      }
+
+      if (ownerBroadcastClearBtn) {
+        ownerBroadcastClearBtn.addEventListener('click', () => {
+          try { localStorage.removeItem(OWNER_BROADCAST_STORAGE); } catch (err) {}
+          applyOwnerBroadcast();
+          if (ownerToast) ownerToast.textContent = 'Broadcast cleared.';
+        });
+      }
+
+      if (ownerLockdownBtn) {
+        ownerLockdownBtn.addEventListener('click', () => {
+          const next = !isLockdownActive();
+          try { localStorage.setItem(OWNER_LOCKDOWN_STORAGE, next ? 'true' : 'false'); } catch (err) {}
+          syncLockdownUI();
+          if (ownerToast) ownerToast.textContent = next ? 'Lockdown enabled (guests blocked).' : 'Lockdown disabled.';
+        });
+      }
+
+      if (ownerClearSessionsBtn) {
+        ownerClearSessionsBtn.addEventListener('click', () => {
+          try { localStorage.removeItem(SESSIONS_STORAGE_KEY); } catch (err) {}
+          refreshOwnerStats();
+          if (ownerToast) ownerToast.textContent = 'Cleared active sessions log.';
+        });
+      }
+
+      if (ownerRevokeAllBtn) {
+        ownerRevokeAllBtn.addEventListener('click', () => {
+          const allKeys = loadGeneratedKeys().map((k) => k && String(k.key).toUpperCase()).filter(Boolean);
+          saveRevokedKeys(loadRevokedKeys().concat(allKeys));
+          saveGeneratedKeys([]);
+          refreshOwnerStats();
+          if (ownerToast) ownerToast.textContent = `Revoked ${allKeys.length} guest key(s).`;
+        });
+      }
+
+      if (ownerExportBtn) {
+        ownerExportBtn.addEventListener('click', () => {
+          const payload = {
+            exportedAt: new Date().toISOString(),
+            likedIds: Array.from(likedIds),
+            playlists: customPlaylists,
+            generatedKeys: loadGeneratedKeys(),
+            revokedKeys: loadRevokedKeys(),
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `nx-spotify-backup-${Date.now()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          if (ownerToast) ownerToast.textContent = 'Backup exported.';
+        });
+      }
+
+      if (headerRelockBtn) {
+        headerRelockBtn.addEventListener('click', () => {
+          clearUnlockedSession();
+          window.location.reload();
+        });
+      }
+
+      function renderFeaturedCards() {
+        if (!featuredCards) return;
+        const picks = BUILTIN_TRACKS.slice(0, 6);
+        featuredCards.innerHTML = '';
+        picks.forEach((t, idx) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'flex items-center gap-3 p-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-left transition-colors cursor-pointer';
+          card.innerHTML = `
+            <div class="w-12 h-12 rounded-lg bg-gradient-to-br ${t.color} shrink-0 flex items-center justify-center font-bold text-xs text-white">NX</div>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-white truncate">${t.title}</p>
+              <p class="text-xs text-[#b3b3b3] truncate">${t.artist}</p>
+            </div>
+          `;
+          card.addEventListener('click', () => playTrackAt(idx));
+          featuredCards.appendChild(card);
+        });
+      }
+
+      function stopAllAudio() {
+        if (progressTimer) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
+        if (localAudio) {
+          localAudio.pause();
+          localAudio.removeAttribute('src');
+        }
+        if (sequence) {
+          sequence.dispose();
+          sequence = null;
+        }
+        if (typeof Tone !== 'undefined') {
+          Tone.Transport.stop();
+          Tone.Transport.cancel();
+        }
+      }
+
+      function updatePlayIcons() {
+        if (playIcon) playIcon.classList.toggle('hidden', isPlaying);
+        if (pauseIcon) pauseIcon.classList.toggle('hidden', !isPlaying);
+      }
+
+      function updatePlayerLikeUI() {
+        const cur = tracks[currentIndex];
+        if (!playerLikeBtn || !cur) return;
+        playerLikeBtn.classList.toggle('text-[#FF0000]', likedIds.has(cur.id));
+      }
+
+      function isOfficialUneditedTrack(item, query) {
+        const title = String((item && (item.title || item.trackName)) || '').toLowerCase();
+        const blocked = ['remix', 'sped up', 'slowed', 'nightcore', 'karaoke', 'instrumental', '8d', 'cover'];
+        const q = String(query || '').toLowerCase();
+        return !blocked.some((word) => title.includes(word) && !q.includes(word));
+      }
+
+      function fetchDeezerJsonp(query) {
+        return new Promise((resolve, reject) => {
+          const cbName = '__nxDeezerCb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+          const script = document.createElement('script');
+          const timeout = setTimeout(() => {
+            cleanup();
+            reject(new Error('Deezer JSONP timeout'));
+          }, 7000);
+
+          function cleanup() {
+            clearTimeout(timeout);
+            try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+            if (script.parentNode) script.parentNode.removeChild(script);
+          }
+
+          window[cbName] = (data) => {
+            cleanup();
+            resolve(data);
+          };
+
+          script.onerror = () => {
+            cleanup();
+            reject(new Error('Deezer JSONP failed'));
+          };
+
+          script.src = `https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=25&output=jsonp&callback=${cbName}`;
+          document.body.appendChild(script);
+        });
+      }
+
+      function renderSidePanelQueue() {
+        if (!panelQueueView) return;
+        panelQueueView.innerHTML = '';
+        tracks.slice(0, 20).forEach((t, idx) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          const active = idx === currentIndex;
+          item.className = `w-full text-left px-3 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+            active ? 'bg-white/15 text-[#1ed760] font-semibold' : 'hover:bg-white/[0.06] text-white'
+          }`;
+          item.innerHTML = `<span class="block truncate">${t.title}</span><span class="block text-[10px] text-[#a7a7a7] truncate">${t.artist}</span>`;
+          item.addEventListener('click', () => playTrackAt(idx));
+          panelQueueView.appendChild(item);
+        });
+        if (panelLyricsView) {
+          const cur = tracks[currentIndex];
+          if (!cur) {
+            panelLyricsView.innerHTML = '<p class="text-xs text-[#a7a7a7]">Select a track to view lyrics or stream details.</p>';
+            return;
+          }
+
+          if (platformMode === 'ytmusic') {
+            const searchTerm = `${cur.title} ${cur.artist} official video`;
+            const ytSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchTerm)}`;
+            const ytMusicUrl = `https://music.youtube.com/search?q=${encodeURIComponent(`${cur.title} ${cur.artist}`)}`;
+            const durText = formatTime(cur.previewUrl ? 30 : (Number(cur.durationSec) || 180));
+
+            panelLyricsView.innerHTML = `
+              <div class="space-y-3">
+                <div class="rounded-xl overflow-hidden border border-white/10 bg-black/80">
+                  <div class="relative aspect-video bg-gradient-to-br ${cur.color || 'from-red-900/60 via-zinc-950 to-black'} flex flex-col justify-between p-3 overflow-hidden">
+                    ${cur.artwork ? `<img src="${cur.artwork}" alt="${cur.title}" class="absolute inset-0 w-full h-full object-cover opacity-35" onerror="this.remove()" />` : ''}
+                    <canvas id="yt-music-viz-canvas" class="relative z-10 w-full flex-1 rounded-lg bg-black/45 border border-white/10"></canvas>
+                    <div class="relative z-10 mt-2 flex items-center justify-between gap-2 text-[10px] font-mono text-red-200/95 bg-black/75 px-2.5 py-1.5 rounded-lg border border-white/10">
+                      <span class="truncate">${isPlaying ? '● Streaming In-App Deck' : '◯ Embed Disabled (Error 153 Bypass)'}</span>
+                      <button id="yt-deck-audio-btn" type="button" class="px-2 py-0.5 rounded bg-[#FF0000] hover:brightness-110 text-white font-semibold shrink-0 cursor-pointer">
+                        ${isPlaying ? 'Pause' : 'Play In-App'}
+                      </button>
+                    </div>
+                  </div>
+                  <div class="p-3 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-sm font-bold text-white leading-snug truncate">${cur.title}</p>
+                      <span class="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono text-slate-200 shrink-0">${durText}</span>
+                    </div>
+                    <p class="text-xs text-[#b3b3b3] truncate">${cur.artist}</p>
+                    <p class="text-[11px] text-red-300/90 font-mono truncate">${cur.genre || 'YT Music Stream'}</p>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <a href="${ytSearchUrl}" target="_blank" rel="noopener noreferrer" class="text-center py-2 px-2.5 rounded-lg bg-[#FF0000] hover:brightness-110 text-white text-xs font-bold transition-all">
+                    YouTube Tab
+                  </a>
+                  <a href="${ytMusicUrl}" target="_blank" rel="noopener noreferrer" class="text-center py-2 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold transition-colors">
+                    YT Music
+                  </a>
+                </div>
+              </div>
+            `;
+
+            const vizCanvas = panelLyricsView.querySelector('#yt-music-viz-canvas');
+            if (ytDeckRafId) {
+              cancelAnimationFrame(ytDeckRafId);
+              ytDeckRafId = null;
+            }
+            if (vizCanvas && vizCanvas.getContext) {
+              const vCtx = vizCanvas.getContext('2d');
+              const drawBars = () => {
+                if (!document.body.contains(vizCanvas)) return;
+                const w = vizCanvas.width = vizCanvas.clientWidth || 240;
+                const h = vizCanvas.height = vizCanvas.clientHeight || 110;
+                vCtx.clearRect(0, 0, w, h);
+
+                // Subtle moving horizon glow for video-deck feel
+                const nowSec = performance.now() * 0.001;
+                const pulse = isPlaying ? 0.14 + 0.08 * Math.sin(nowSec * 3.1) : 0.05;
+                const glow = vCtx.createRadialGradient(w * 0.5, h * 0.5, 4, w * 0.5, h * 0.5, w * 0.65);
+                glow.addColorStop(0, `rgba(255, 78, 78, ${pulse})`);
+                glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                vCtx.fillStyle = glow;
+                vCtx.fillRect(0, 0, w, h);
+
+                const bars = 28;
+                const gap = 3;
+                const barW = Math.max(2, (w - gap * (bars - 1)) / bars);
+                const t = performance.now() * 0.0065;
+                for (let i = 0; i < bars; i++) {
+                  const amp = isPlaying
+                    ? (0.22 + 0.74 * Math.abs(Math.sin(t + i * 0.42) * Math.cos(t * 0.55 - i * 0.18)))
+                    : 0.12;
+                  const bh = Math.max(4, amp * (h - 14));
+                  const x = i * (barW + gap);
+                  const y = h - bh - 4;
+                  vCtx.fillStyle = i % 2 === 0 ? '#FF4E4E' : '#1ed760';
+                  vCtx.fillRect(x, y, barW, bh);
+                }
+
+                if (isPlaying) {
+                  ytDeckRafId = requestAnimationFrame(drawBars);
+                }
+              };
+              drawBars();
+            }
+
+            const deckAudioBtn = panelLyricsView.querySelector('#yt-deck-audio-btn');
+            if (deckAudioBtn) {
+              deckAudioBtn.addEventListener('click', () => {
+                if (currentIndex === -1) playTrackAt(0);
+                else togglePlayPause();
+                renderSidePanelQueue();
+              });
+            }
+
+            const deckExpandBtn = panelLyricsView.querySelector('#yt-deck-expand-btn');
+            const deckCard = panelLyricsView.querySelector('#yt-deck-card');
+            if (deckExpandBtn && deckCard && sidePanel) {
+              deckExpandBtn.addEventListener('click', () => {
+                ytDeckExpanded = !ytDeckExpanded;
+                sidePanel.classList.toggle('w-72', !ytDeckExpanded);
+                sidePanel.classList.toggle('lg:w-80', !ytDeckExpanded);
+                sidePanel.classList.toggle('w-[26rem]', ytDeckExpanded);
+                sidePanel.classList.toggle('lg:w-[30rem]', ytDeckExpanded);
+                deckCard.classList.toggle('aspect-video', !ytDeckExpanded);
+                deckCard.classList.toggle('aspect-[16/11]', ytDeckExpanded);
+                deckExpandBtn.textContent = ytDeckExpanded ? 'Compact' : 'Expand';
+                renderSidePanelQueue();
+              });
+            }
+          } else {
+            if (ytDeckRafId) {
+              cancelAnimationFrame(ytDeckRafId);
+              ytDeckRafId = null;
+            }
+            panelLyricsView.innerHTML = '';
+            const pre = document.createElement('div');
+            pre.textContent = `${cur.title} — ${cur.artist}\n\nGenre: ${cur.genre || 'Audio'}\nMode: Spotify Session\n\nLyrics are not bundled for this track.`;
+            panelLyricsView.appendChild(pre);
+          }
+        }
+      }
+
+      function playTrackAt(idx) {
+        if (idx < 0 || idx >= tracks.length) return;
+        currentIndex = idx;
+        const track = tracks[idx];
+        stopAllAudio();
+
+        playerTitle.textContent = track.title;
+        playerArtist.textContent = track.artist;
+        playerCover.className = `w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-gradient-to-br ${track.color || 'from-[#FF0000] to-[#1DB954]'} flex items-center justify-center shrink-0 shadow-md`;
+        updatePlayerLikeUI();
+
+        elapsedSec = 0;
+        const isPreviewTrack = Boolean(track.previewUrl);
+        const dur = isPreviewTrack ? 30 : Math.max(1, Number(track.durationSec) || 180);
+        progressSlider.max = String(dur);
+        progressSlider.value = '0';
+        currentTimeEl.textContent = '0:00';
+        totalTimeEl.textContent = formatTime(dur);
+
+        isPlaying = true;
+        if (isPreviewTrack && localAudio) {
+          playerArtist.textContent = `${track.artist} • 30s Preview`;
+          localAudio.src = track.previewUrl;
+          localAudio.playbackRate = playbackRate;
+          localAudio.play().catch(() => {});
+          localAudio.onended = () => {
+            if (!isPlaying) return;
+            if (isRepeat) playTrackAt(currentIndex);
+            else playNext();
+          };
+        } else if (typeof Tone !== 'undefined') {
+          Tone.start().then(() => {
+            if (!volumeNode) {
+              volumeNode = new Tone.Volume(-8).toDestination();
+            }
+            if (!synth) {
+              synth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: 'triangle' },
+                envelope: { attack: 0.04, decay: 0.2, sustain: 0.3, release: 0.8 },
+              }).connect(volumeNode);
+            }
+            const notes = Array.isArray(track.notes) && track.notes.length ? track.notes : ['C4', 'E4', 'G4', 'B4'];
+            Tone.Transport.bpm.value = (track.bpm || 100) * playbackRate;
+            sequence = new Tone.Sequence((time, note) => {
+              synth.triggerAttackRelease(note, '8n', time);
+            }, notes, '8n').start(0);
+            Tone.Transport.start();
+          }).catch(() => {});
+        }
+
+        progressTimer = setInterval(() => {
+          if (!isPlaying) return;
+          if (track.previewUrl && localAudio && !localAudio.paused && !Number.isNaN(localAudio.currentTime)) {
+            elapsedSec = localAudio.currentTime;
+          } else {
+            elapsedSec += 1;
+          }
+          const activeMax = Math.max(1, dur);
+          progressSlider.max = String(activeMax);
+          totalTimeEl.textContent = formatTime(activeMax);
+          progressSlider.value = String(Math.min(elapsedSec, activeMax));
+          currentTimeEl.textContent = formatTime(elapsedSec);
+          if (elapsedSec >= activeMax) {
+            if (isRepeat) playTrackAt(currentIndex);
+            else playNext();
+          }
+        }, 1000);
+
+        updatePlayIcons();
+        renderTracks();
+        renderSidePanelQueue();
+      }
+
+      function renderTracks() {
+        if (!trackListBody) return;
+        const list = getFilteredTracks();
+        if (trackCountLabel) trackCountLabel.textContent = `${list.length} ${list.length === 1 ? 'song' : 'songs'}`;
+        trackListBody.innerHTML = '';
+
+        if (isSearchingGlobal) {
+          trackListBody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-sm text-[#b3b3b3]">Searching worldwide catalog...</td></tr>';
+          return;
+        }
+
+        if (list.length === 0) {
+          trackListBody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-sm text-[#b3b3b3]">No matching tracks found.</td></tr>';
+          return;
+        }
+
+        list.forEach((track, i) => {
+          const realIdx = tracks.findIndex((t) => t.id === track.id);
+          const isCurrent = realIdx === currentIndex && realIdx !== -1;
+          const isLiked = likedIds.has(track.id);
+
+          const tr = document.createElement('tr');
+          tr.className = `track-row border-b border-white/[0.04] hover:bg-white/[0.07] transition-colors cursor-pointer ${isCurrent ? 'bg-white/[0.08]' : ''}`;
+          tr.innerHTML = `
+            <td class="py-2.5 pl-3 pr-2 text-xs font-mono text-[#b3b3b3]">
+              <span class="track-num">${isCurrent && isPlaying ? '<span class="inline-flex items-end gap-0.5 h-3.5"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>' : i + 1}</span>
+              <span class="track-play-icon items-center justify-center text-white">▶</span>
+            </td>
+            <td class="py-2.5 px-2">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded bg-gradient-to-br ${track.color || 'from-[#FF0000] to-[#1DB954]'} shrink-0 overflow-hidden flex items-center justify-center text-[10px] font-bold">
+                  ${track.artwork ? `<img src="${track.artwork}" alt="" class="w-full h-full object-cover" onerror="this.remove()" />` : 'NX'}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold truncate ${isCurrent ? 'text-[#1ed760]' : 'text-white'}">${track.title}</p>
+                  <p class="text-xs text-[#b3b3b3] truncate">${track.artist}</p>
+                </div>
+              </div>
+            </td>
+            <td class="py-2.5 px-2 text-xs text-[#b3b3b3] hidden sm:table-cell">${track.genre || 'Music'}</td>
+            <td class="py-2.5 px-2 text-center">
+              <button type="button" class="like-btn text-sm cursor-pointer ${isLiked ? 'text-[#FF0000]' : 'text-[#777] hover:text-white'}" aria-label="Like track">♥</button>
+            </td>
+            <td class="py-2.5 pl-2 pr-3 text-xs font-mono text-[#b3b3b3] text-right">${formatTime(track.previewUrl ? 30 : (Number(track.durationSec) || 180))}</td>
+          `;
+
+          const likeBtn = tr.querySelector('.like-btn');
+          if (likeBtn) {
+            likeBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (likedIds.has(track.id)) likedIds.delete(track.id);
+              else likedIds.add(track.id);
+              saveLiked();
+              updatePlayerLikeUI();
+              renderTracks();
+            });
+          }
+
+          tr.addEventListener('click', () => {
+            if (realIdx !== -1) playTrackAt(realIdx);
+          });
+
+          trackListBody.appendChild(tr);
+        });
+      }
+
+      function applyOwnerTheme(theme) {
+        const root = document.documentElement;
+        root.setAttribute('data-owner-theme', theme || 'default');
+        const mainEl = document.querySelector('main');
+        if (!mainEl) return;
+
+        mainEl.classList.remove(
+          'from-[#2b0909]', 'via-[#0a1f12]', 'to-[#050505]',
+          'from-[#0b2a17]', 'via-[#07160d]', 'to-[#050505]',
+          'from-[#2b0707]', 'via-[#170606]', 'to-[#050505]',
+          'from-amber-950/75', 'via-[#1b1406]', 'to-[#050505]',
+          'from-sky-950/75', 'via-[#071826]', 'to-[#050505]'
+        );
+
+        if (theme === 'gold') {
+          mainEl.classList.add('from-amber-950/75', 'via-[#1b1406]', 'to-[#050505]');
+        } else if (theme === 'cyan') {
+          mainEl.classList.add('from-sky-950/75', 'via-[#071826]', 'to-[#050505]');
+        } else if (platformMode === 'ytmusic') {
+          mainEl.classList.add('from-[#2b0707]', 'via-[#170606]', 'to-[#050505]');
+        } else {
+          mainEl.classList.add('from-[#0b2a17]', 'via-[#07160d]', 'to-[#050505]');
+        }
+      }
+
+      function applyPlatformMode(mode) {
+        platformMode = mode === 'ytmusic' ? 'ytmusic' : 'spotify';
+        const isYT = platformMode === 'ytmusic';
+
+        const spotifyBtn = document.getElementById('mode-spotify-btn');
+        const ytBtn = document.getElementById('mode-yt-btn');
+        const badge = document.getElementById('platform-mode-badge');
+        const newPlaylistRow = newPlaylistInput ? newPlaylistInput.parentElement : null;
+
+        if (spotifyBtn && ytBtn) {
+          spotifyBtn.className = isYT
+            ? 'platform-mode-btn px-3 py-1 rounded-full text-[#b3b3b3] hover:text-white text-xs font-bold cursor-pointer transition-all'
+            : 'platform-mode-btn px-3 py-1 rounded-full bg-[#1DB954] text-black text-xs font-bold cursor-pointer transition-all';
+          ytBtn.className = isYT
+            ? 'platform-mode-btn px-3 py-1 rounded-full bg-[#FF0000] text-white text-xs font-bold cursor-pointer transition-all'
+            : 'platform-mode-btn px-3 py-1 rounded-full text-[#b3b3b3] hover:text-white text-xs font-bold cursor-pointer transition-all';
+        }
+
+        if (badge) {
+          badge.className = isYT
+            ? 'hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 border border-[#FF0000]/50 text-xs font-semibold text-red-300'
+            : 'hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 border border-[#1ed760]/40 text-xs font-semibold text-[#1ed760]';
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${isYT ? 'bg-[#FF0000]' : 'bg-[#1ed760]'}"></span>${isYT ? 'YT Music • Official Mix' : 'Spotify • Playlists'}`;
+        }
+
+        // Each version gets its own distinct workspace controls
+        if (newPlaylistRow) newPlaylistRow.classList.toggle('hidden', isYT);
+        if (customPlaylistsList) customPlaylistsList.classList.toggle('hidden', isYT);
+        if (searchInput) {
+          searchInput.placeholder = isYT ? 'Search NX Spotube official audio...' : 'Search NX Spotube tracks & albums...';
+        }
+
+        const currentTheme = document.documentElement.getAttribute('data-owner-theme') || 'default';
+        if (currentTheme === 'default') applyOwnerTheme('default');
+
+        if (currentView === 'home' && activeMood === 'all') {
+          sectionTitle.textContent = isYT ? 'YT Music • Trending & Official Streams' : 'Spotify • Made For You & Hits';
+        }
+
+        if (sidePanel) {
+          const queueTab = sidePanel.querySelector('[data-panel-tab="queue"]');
+          const lyricsTab = sidePanel.querySelector('[data-panel-tab="lyrics"]');
+          if (queueTab) queueTab.textContent = isYT ? 'Autoplay Mix' : 'Up Next';
+          if (lyricsTab) lyricsTab.textContent = isYT ? 'Video / Info' : 'Lyrics';
+        }
+
+        renderTracks();
+      }
+      function getFilteredTracks() {
+        const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        let list = tracks.slice();
+        if (currentView === 'liked') {
+          list = list.filter((t) => likedIds.has(t.id));
+        }
+        if (activeMood !== 'all' && currentView !== 'search') {
+          const moodMatches = list.filter((t) => (t.genre || '').toLowerCase().includes(activeMood.toLowerCase()));
+          if (moodMatches.length > 0) list = moodMatches;
+        } else if (!q && currentView === 'home') {
+          if (platformMode === 'spotify') {
+            const spotifyBias = list.filter((t) => String(t.id).startsWith('spotify-') || String(t.id).startsWith('local-') || (t.genre || '').includes('Spotify'));
+            if (spotifyBias.length > 0) list = spotifyBias.concat(list.filter((t) => !spotifyBias.includes(t)));
+          } else {
+            const ytBias = list.filter((t) => String(t.id).startsWith('itunes-') || String(t.id).startsWith('builtin-'));
+            if (ytBias.length > 0) list = ytBias.concat(list.filter((t) => !ytBias.includes(t)));
+          }
+        }
+        if (q) {
+          list = list.filter(
+            (t) =>
+              (t.title || '').toLowerCase().includes(q) ||
+              (t.artist || '').toLowerCase().includes(q) ||
+              (t.genre || '').toLowerCase().includes(q)
+          );
+        }
+        return list;
+      }
+
+      function togglePlayPause() {
+        const track = tracks[currentIndex];
+        if (isPlaying) {
+          isPlaying = false;
+          if (localAudio && localAudio.src) localAudio.pause();
+          if (typeof Tone !== 'undefined') Tone.Transport.pause();
+        } else {
+          isPlaying = true;
+          if (track && track.previewUrl && localAudio.src) {
+            localAudio.play().catch(() => {});
+          } else if (typeof Tone !== 'undefined') {
+            Tone.Transport.start();
+          }
+        }
+        updatePlayIcons();
+        renderTracks();
+        renderSidePanelQueue();
+      }
+
+      function playNext() {
+        if (tracks.length === 0) return;
+        if (isShuffle) {
+          playTrackAt(Math.floor(Math.random() * tracks.length));
+        } else {
+          playTrackAt((currentIndex + 1) % tracks.length);
+        }
+      }
+
+      function playPrev() {
+        if (tracks.length === 0) return;
+        playTrackAt((currentIndex - 1 + tracks.length) % tracks.length);
+      }
+
+      async function searchWorldwide(query) {
+        const trimmed = (query || '').trim();
+        if (!trimmed) {
+          tracks = BUILTIN_TRACKS.concat(remoteTracks);
+          isSearchingGlobal = false;
+          renderTracks();
+          return;
+        }
+
+        isSearchingGlobal = true;
+        sectionTitle.textContent = `Search: "${trimmed}"`;
+        renderTracks();
+
+        const qLower = trimmed.toLowerCase();
+        const builtins = BUILTIN_TRACKS.filter(
+          (t) =>
+            t.title.toLowerCase().includes(qLower) ||
+            t.artist.toLowerCase().includes(qLower) ||
+            t.genre.toLowerCase().includes(qLower)
+        );
+
+        try {
+          const data = await fetchDeezerJsonp(trimmed);
+          const items = Array.isArray(data && data.data) ? data.data : [];
+
+          const filtered = items
+            .filter((item) => item && item.title && isOfficialUneditedTrack(item, trimmed))
+            .sort((a, b) => {
+              const aExact = String(a.title || '').toLowerCase() === qLower ? 1 : 0;
+              const bExact = String(b.title || '').toLowerCase() === qLower ? 1 : 0;
+              return bExact - aExact;
+            })
+            .map((item, idx) => ({
+              id: `deezer-${item.id || idx}`,
+              title: item.title,
+              artist: (item.artist && item.artist.name) || 'Unknown Artist',
+              genre: (item.album && item.album.title) || 'Deezer Catalog',
+              durationSec: Math.max(1, Number(item.duration) || 180),
+              artwork: (item.album && (item.album.cover_medium || item.album.cover)) || '',
+              previewUrl: item.preview || '',
+              color: 'from-[#FF0000] to-[#1DB954]',
+            }));
+
+          tracks = builtins.concat(filtered);
+        } catch (err) {
+          try {
+            const mbUrl = `https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(trimmed)}&fmt=json&limit=20`;
+            const res = await fetch(mbUrl, { headers: { Accept: 'application/json' } });
+            const mbData = await res.json();
+            const recs = Array.isArray(mbData && mbData.recordings) ? mbData.recordings : [];
+
+            const mbTracks = recs
+              .filter((rec) => rec && rec.title)
+              .map((rec, idx) => {
+                const artistCredit = Array.isArray(rec['artist-credit']) && rec['artist-credit'][0]
+                  ? rec['artist-credit'][0].name
+                  : 'Unknown Artist';
+                return {
+                  id: `mb-${rec.id || idx}`,
+                  title: rec.title,
+                  artist: artistCredit,
+                  genre: 'MusicBrainz Catalog',
+                  durationSec: rec.length ? Math.max(1, Math.round(Number(rec.length) / 1000)) : 180,
+                  artwork: '',
+                  previewUrl: '',
+                  bpm: 110,
+                  notes: ['C4', 'E4', 'G4', 'B4', 'A4', 'G4', 'E4', 'D4'],
+                  color: 'from-sky-500 to-indigo-600',
+                };
+              });
+
+            tracks = builtins.concat(mbTracks);
+          } catch (mbErr) {
+            tracks = builtins;
+          }
+        } finally {
+          isSearchingGlobal = false;
+          renderTracks();
+        }
+      }
+
+      // Bind navigation, search, mood chips, playlists, and player controls
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const view = btn.getAttribute('data-view') || 'home';
+          currentView = view;
+          heroSection.style.display = view === 'home' ? '' : 'none';
+          if (view === 'liked') sectionTitle.textContent = 'Liked Songs';
+          else if (view === 'search') {
+            sectionTitle.textContent = 'Worldwide Search';
+            if (searchInput) searchInput.focus();
+          } else {
+            sectionTitle.textContent = 'All Free Tracks';
+          }
+          renderTracks();
+        });
+      });
+
+      document.querySelectorAll('.mood-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          activeMood = chip.getAttribute('data-mood') || 'all';
+          document.querySelectorAll('.mood-chip').forEach((c) => {
+            const selected = c === chip;
+            c.classList.toggle('bg-white', selected);
+            c.classList.toggle('text-black', selected);
+            c.classList.toggle('bg-white/10', !selected);
+            c.classList.toggle('text-white', !selected);
+          });
+          sectionTitle.textContent = activeMood === 'all' ? 'All Free Tracks' : `${activeMood} Mix`;
+          renderTracks();
+        });
+      });
+
+      if (createPlaylistBtn && newPlaylistInput) {
+        createPlaylistBtn.addEventListener('click', () => {
+          const name = newPlaylistInput.value.trim();
+          if (!name) return;
+          customPlaylists.push({ id: `pl-${Date.now()}`, name });
+          savePlaylists();
+          newPlaylistInput.value = '';
+          renderCustomPlaylists();
+        });
+      }
+
+      if (audioUpload) {
+        audioUpload.addEventListener('change', (ev) => {
+          const files = Array.from(ev.target.files || []);
+          files.forEach((file, i) => {
+            const url = URL.createObjectURL(file);
+            const uploaded = {
+              id: `local-${Date.now()}-${i}`,
+              title: file.name.replace(/\.[^/.]+$/, ''),
+              artist: 'Uploaded MP3',
+              genre: 'Local File',
+              durationSec: 180,
+              previewUrl: url,
+              color: 'from-emerald-400 to-sky-500',
+            };
+            remoteTracks.unshift(uploaded);
+            tracks.unshift(uploaded);
+          });
+          renderTracks();
+        });
+      }
+
+      if (searchInput) {
+        searchInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            searchWorldwide(searchInput.value);
+          } else {
+            clearTimeout(searchDebounce);
+            searchDebounce = setTimeout(() => searchWorldwide(searchInput.value), 450);
+          }
+        });
+      }
+      if (globalSearchBtn && searchInput) {
+        globalSearchBtn.addEventListener('click', () => searchWorldwide(searchInput.value));
+      }
+
+      document.querySelectorAll('.platform-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.getAttribute('data-mode') || 'spotify';
+          applyPlatformMode(mode);
+        });
+      });
+
+      if (playPauseBtn) playPauseBtn.addEventListener('click', togglePlayPause);
+      if (nextBtn) nextBtn.addEventListener('click', playNext);
+      if (prevBtn) prevBtn.addEventListener('click', playPrev);
+
+      if (shuffleBtn) {
+        shuffleBtn.addEventListener('click', () => {
+          isShuffle = !isShuffle;
+          shuffleBtn.classList.toggle('text-[#1ed760]', isShuffle);
+        });
+      }
+      if (repeatBtn) {
+        repeatBtn.addEventListener('click', () => {
+          isRepeat = !isRepeat;
+          repeatBtn.classList.toggle('text-[#1ed760]', isRepeat);
+        });
+      }
+
+      if (progressSlider) {
+        progressSlider.addEventListener('input', () => {
+          elapsedSec = Math.max(0, Number(progressSlider.value || 0));
+          currentTimeEl.textContent = formatTime(elapsedSec);
+          if (localAudio && localAudio.src) {
+            localAudio.currentTime = elapsedSec;
+          }
+        });
+      }
+
+      if (volumeSlider) {
+        volumeSlider.addEventListener('input', () => {
+          const v = Math.min(1, Math.max(0, Number(volumeSlider.value || 75) / 100));
+          if (localAudio) localAudio.volume = v;
+          if (volumeNode && typeof Tone !== 'undefined') {
+            volumeNode.volume.value = v === 0 ? -Infinity : Tone.gainToDb(v);
+          }
+        });
+      }
+
+      if (muteBtn && volumeSlider) {
+        muteBtn.addEventListener('click', () => {
+          const muted = Number(volumeSlider.value) === 0;
+          volumeSlider.value = muted ? '75' : '0';
+          volumeSlider.dispatchEvent(new Event('input'));
+        });
+      }
+
+      if (speedBtn) {
+        const rates = [1, 1.25, 1.5, 2, 0.75];
+        speedBtn.addEventListener('click', () => {
+          playbackRate = rates[(rates.indexOf(playbackRate) + 1) % rates.length];
+          speedBtn.textContent = `${playbackRate}x`;
+          if (localAudio && localAudio.src) localAudio.playbackRate = playbackRate;
+          if (typeof Tone !== 'undefined' && currentIndex >= 0) {
+            Tone.Transport.bpm.value = (tracks[currentIndex].bpm || 100) * playbackRate;
+          }
+        });
+      }
+
+      if (sleepTimerBtn) {
+        sleepTimerBtn.addEventListener('click', () => {
+          if (sleepTimerId) {
+            clearTimeout(sleepTimerId);
+            sleepTimerId = null;
+            sleepTimerBtn.textContent = 'Sleep';
+            sleepTimerBtn.classList.remove('text-[#1ed760]');
+            return;
+          }
+          sleepTimerBtn.textContent = '15m';
+          sleepTimerBtn.classList.add('text-[#1ed760]');
+          sleepTimerId = setTimeout(() => {
+            isPlaying = false;
+            stopAllAudio();
+            updatePlayIcons();
+            sleepTimerId = null;
+            sleepTimerBtn.textContent = 'Sleep';
+            sleepTimerBtn.classList.remove('text-[#1ed760]');
+          }, 15 * 60 * 1000);
+        });
+      }
+
+      if (togglePanelBtn && sidePanel) {
+        togglePanelBtn.addEventListener('click', () => {
+          sidePanel.classList.toggle('hidden');
+          sidePanel.classList.toggle('flex');
+        });
+      }
+      if (closeSidePanel && sidePanel) {
+        closeSidePanel.addEventListener('click', () => {
+          sidePanel.classList.add('hidden');
+          sidePanel.classList.remove('flex');
+        });
+      }
+
+      document.querySelectorAll('.panel-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const which = tab.getAttribute('data-panel-tab');
+          document.querySelectorAll('.panel-tab').forEach((t) => {
+            const active = t === tab;
+            t.classList.toggle('bg-white', active);
+            t.classList.toggle('text-black', active);
+            t.classList.toggle('bg-white/10', !active);
+            t.classList.toggle('text-[#b3b3b3]', !active);
+          });
+          if (panelQueueView) panelQueueView.classList.toggle('hidden', which !== 'queue');
+          if (panelLyricsView) panelLyricsView.classList.toggle('hidden', which !== 'lyrics');
+        });
+      });
+
+      if (playerLikeBtn) {
+        playerLikeBtn.addEventListener('click', () => {
+          const cur = tracks[currentIndex];
+          if (!cur) return;
+          if (likedIds.has(cur.id)) likedIds.delete(cur.id);
+          else likedIds.add(cur.id);
+          saveLiked();
+          updatePlayerLikeUI();
+          renderTracks();
+        });
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.code === 'ArrowRight') {
+          playNext();
+        } else if (e.code === 'ArrowLeft') {
+          playPrev();
+        } else if (e.key && e.key.toLowerCase() === 'm' && muteBtn) {
+          muteBtn.click();
+        }
+      });
+
+      loadLiked();
+      loadPlaylists();
+      saveLiked();
+      renderCustomPlaylists();
+      renderFeaturedCards();
+      applyOwnerBroadcast();
+      syncLockdownUI();
+      applyPlatformMode('spotify');
+
+      // Restore unlocked session if already authenticated
+      try {
+        const unlocked =
+          sessionStorage.getItem(KEY_SESSION_FLAG) === 'true' ||
+          localStorage.getItem(KEY_SESSION_FLAG) === 'true' ||
+          window.name === 'NX_UNLOCKED_OWNER' ||
+          window.name === 'NX_UNLOCKED_GUEST';
+        const ownerFlag =
+          sessionStorage.getItem('nexushub_owner_v1') === 'true' ||
+          localStorage.getItem('nexushub_owner_v1') === 'true' ||
+          window.name === 'NX_UNLOCKED_OWNER';
+        if (unlocked) {
+          hideKeyGateImmediately();
+          if (ownerFlag) enableOwnerSessionUI();
+          recordActiveSession(ownerFlag ? 'owner' : 'guest', ownerFlag ? 'MASTER' : 'RESTORED');
+        }
+      } catch (err) {}
+    })();
+  </script>
+</body>
+</html>
